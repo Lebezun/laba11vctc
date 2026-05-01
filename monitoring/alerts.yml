@@ -1,0 +1,214 @@
+# ============================================================================
+# Prometheus Alert Rules Configuration
+# Правила для створення оповіщень при певних умовах
+# ============================================================================
+
+groups:
+  # ============================================================================
+  # Група 1: Оповіщення про систему/хост
+  # ============================================================================
+  - name: host_alerts
+    interval: 30s
+    rules:
+      # ========================================================================
+      # Висока завантаженість CPU
+      # ========================================================================
+      - alert: HighCPUUsage
+        expr: |
+          (100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 80
+        for: 5m
+        labels:
+          severity: warning
+          component: cpu
+        annotations:
+          summary: "Висока завантаженість CPU на {{ $labels.instance }}"
+          description: |
+            CPU завантаженість на хості {{ $labels.instance }} становить {{ $value | humanize }}%.
+            Це перевищує поріг 80%.
+          dashboard: "http://localhost:3000/d/node-exporter"
+
+      # ========================================================================
+      # Критична завантаженість CPU
+      # ========================================================================
+      - alert: CriticalCPUUsage
+        expr: |
+          (100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 95
+        for: 2m
+        labels:
+          severity: critical
+          component: cpu
+        annotations:
+          summary: "КРИТИЧНА завантаженість CPU на {{ $labels.instance }}"
+          description: |
+            CPU завантаженість на хості {{ $labels.instance }} становить {{ $value | humanize }}%.
+            Системна критично перевантажена!
+          dashboard: "http://localhost:3000/d/node-exporter"
+
+      # ========================================================================
+      # Висока завантаженість пам'яті
+      # ========================================================================
+      - alert: HighMemoryUsage
+        expr: |
+          (1 - (node_memory_MemAvailable_bytes{instance=~".*"} / node_memory_MemTotal_bytes{instance=~".*"})) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          component: memory
+        annotations:
+          summary: "Висока завантаженість пам'яті на {{ $labels.instance }}"
+          description: |
+            Використання пам'яті на {{ $labels.instance }} становить {{ $value | humanize }}%.
+            Поріг: 85%
+
+      # ========================================================================
+      # Критична завантаженість диска
+      # ========================================================================
+      - alert: DiskSpaceLow
+        expr: |
+          (node_filesystem_avail_bytes{fstype=~"ext4|xfs"} / node_filesystem_size_bytes) < 0.1
+        for: 5m
+        labels:
+          severity: critical
+          component: disk
+        annotations:
+          summary: "Мало вільного місця на диску {{ $labels.instance }}"
+          description: |
+            На пристрої {{ $labels.device }} залишилося менше 10% вільного місця.
+            Поточне значення: {{ $value | humanizePercentage }}
+
+      # ========================================================================
+      # Велике навантаження на систему (Load Average)
+      # ========================================================================
+      - alert: HighLoadAverage
+        expr: |
+          node_load15 > 4
+        for: 5m
+        labels:
+          severity: warning
+          component: load
+        annotations:
+          summary: "Висока середня навантаженість на {{ $labels.instance }}"
+          description: |
+            15-хвилинна середня навантаженість становить {{ $value | humanize }}.
+            Система перевантажена задачами.
+
+      # ========================================================================
+      # Мало інодів (для файлових систем)
+      # ========================================================================
+      - alert: LowInodes
+        expr: |
+          (node_filesystem_files_free{fstype=~"ext4|xfs"} / node_filesystem_files) < 0.05
+        for: 5m
+        labels:
+          severity: warning
+          component: disk
+        annotations:
+          summary: "Мало вільних інодів на {{ $labels.instance }}"
+          description: |
+            На файловій системі {{ $labels.mountpoint }} залишилося менше 5% вільних інодів.
+
+  # ============================================================================
+  # Група 2: Оповіщення про контейнери
+  # ============================================================================
+  - name: container_alerts
+    interval: 30s
+    rules:
+      # ========================================================================
+      # Контейнер використовує багато CPU
+      # ========================================================================
+      - alert: ContainerHighCPU
+        expr: |
+          (rate(container_cpu_usage_seconds_total{name!=""}[5m]) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          component: container-cpu
+        annotations:
+          summary: "Контейнер {{ $labels.name }} використовує багато CPU"
+          description: |
+            Контейнер {{ $labels.name }} використовує {{ $value | humanize }}% CPU.
+            Це може вказувати на проблему в аплікації.
+
+      # ========================================================================
+      # Контейнер використовує багато пам'яті
+      # ========================================================================
+      - alert: ContainerHighMemory
+        expr: |
+          (container_memory_usage_bytes{name!=""} / container_memory_limit_bytes{name!=""} * 100) > 90
+        for: 5m
+        labels:
+          severity: warning
+          component: container-memory
+        annotations:
+          summary: "Контейнер {{ $labels.name }} використовує багато пам'яті"
+          description: |
+            Контейнер {{ $labels.name }} використовує {{ $value | humanize }}% своєї лімітації пам'яті.
+
+      # ========================================================================
+      # Контейнер перезавантажується
+      # ========================================================================
+      - alert: ContainerRestarting
+        expr: |
+          rate(container_last_seen{name!=""}[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: container
+        annotations:
+          summary: "Контейнер {{ $labels.name }} перезавантажується"
+          description: |
+            Контейнер {{ $labels.name }} був перезавантажений.
+            Це може вказувати на проблему в аплікації або ресурсах.
+
+      # ========================================================================
+      # Контейнер зупинений
+      # ========================================================================
+      - alert: ContainerDown
+        expr: |
+          container_last_seen{name!=""} > 300
+        for: 1m
+        labels:
+          severity: critical
+          component: container
+        annotations:
+          summary: "Контейнер {{ $labels.name }} зупинений"
+          description: |
+            Контейнер {{ $labels.name }} не має активності понад 5 хвилин.
+
+  # ============================================================================
+  # Група 3: Оповіщення про Prometheus
+  # ============================================================================
+  - name: prometheus_alerts
+    interval: 30s
+    rules:
+      # ========================================================================
+      # Prometheus мав помилку при записі часових рядів
+      # ========================================================================
+      - alert: PrometheusErrorRate
+        expr: |
+          rate(prometheus_tsdb_symbol_table_size_bytes[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: prometheus
+        annotations:
+          summary: "Prometheus мав помилки при записі"
+          description: |
+            Prometheus зіткнувся з помилками при записі часових рядів.
+
+      # ========================================================================
+      # Цільова система недоступна
+      # ========================================================================
+      - alert: TargetDown
+        expr: |
+          up == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: targets
+        annotations:
+          summary: "Ціль {{ $labels.job }} на {{ $labels.instance }} недоступна"
+          description: |
+            Ціль {{ $labels.job }} ({{ $labels.instance }}) не була досяжна 
+            протягом останніх 5 хвилин.
+            Це може вказувати на проблему з мережею або що сервіс не запущен.

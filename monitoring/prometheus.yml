@@ -1,0 +1,100 @@
+# ============================================================================
+# Prometheus Configuration File
+# Налаштування збору метрик з різних джерел
+# ============================================================================
+
+global:
+  # Час між запитами до цільових систем
+  scrape_interval: 15s
+  # Час очікування відповіді від цільової системи
+  scrape_timeout: 10s
+  # Час між переоцінюванням правил
+  evaluation_interval: 15s
+
+# Вказує на файл з правилами оповіщень
+rule_files:
+  - '/etc/prometheus/alerts.yml'
+
+# Налаштування центру оповіщень
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Scrape конфігурація - визначає, які системи моніторити
+scrape_configs:
+  # ============================================================================
+  # Prometheus - моніторинг самого Prometheus
+  # ============================================================================
+  - job_name: 'prometheus'
+    # Статичні цілі
+    static_configs:
+      - targets: ['localhost:9090']
+    # Мітки, які додаються до всіх метрик з цієї роботи
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [job]
+        target_label: job
+
+  # ============================================================================
+  # Node Exporter - метрики локальної машини
+  # ============================================================================
+  - job_name: 'node-exporter'
+    # Час між запитами (может бути переписаний в глобальних налаштуваннях)
+    scrape_interval: 10s
+    # Статичні цілі
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          instance: 'local-machine'
+          type: 'host'
+    # Перепис міток для кращої організації
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [job]
+        target_label: job
+      - source_labels: [instance]
+        regex: '([^:]+)(:[0-9]+)?'
+        replacement: '${1}'
+        target_label: host
+
+  # ============================================================================
+  # cAdvisor - метрики контейнерів Docker
+  # ============================================================================
+  - job_name: 'cadvisor'
+    # Короткий інтервал для контейнерів
+    scrape_interval: 5s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          service: 'cadvisor'
+          type: 'container'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [job]
+        target_label: job
+
+  # ============================================================================
+  # Приклад: Додаткова віртуальна машина (якщо доступна)
+  # Розкоментуйте та змініть IP адресу
+  # ============================================================================
+  # - job_name: 'remote-vm'
+  #   static_configs:
+  #     - targets: ['192.168.1.100:9100']
+  #       labels:
+  #         instance: 'vm-server'
+  #         environment: 'remote'
+
+  # ============================================================================
+  # Приклад: Docker контейнер з користувацькою програмою
+  # ============================================================================
+  # - job_name: 'app-metrics'
+  #   static_configs:
+  #     - targets: ['app-container:8888']
+  #       labels:
+  #         service: 'custom-app'
+  #         type: 'application'

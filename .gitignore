@@ -1,0 +1,14 @@
+# Об'єктні файли та бінарники
+*.o
+program
+program.exe
+program_debug
+program_debug.exe
+
+# Дані моніторингу
+monitoring/prometheus_data/
+monitoring/grafana_data/
+
+# Тимчасові файли ОС
+.DS_Store
+Thumbs.db
